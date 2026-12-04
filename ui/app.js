@@ -36,6 +36,9 @@
   const welcomeContainer = document.getElementById('welcomeContainer');
   const quickSkillsGrid = document.getElementById('quickSkillsGrid');
   const promptInput = document.getElementById('promptInput');
+  const uploadBtn = document.getElementById('uploadBtn');
+  const fileUploadInput = document.getElementById('fileUploadInput');
+  const attachmentPreviewList = document.getElementById('attachmentPreviewList');
   const sendBtn = document.getElementById('sendBtn');
   const stopBtn = document.getElementById('stopBtn');
   const newChatBtn = document.getElementById('newChatBtn');
@@ -309,29 +312,17 @@
       attachBodyCopyButtons(messagesList);
       scrollToBottom();
       renderSessionItems();
+      fetchSessions();
     }
   }
 
   async function fetchSessions() {
     try {
-      let list = [];
-      try {
-        const res = await sendRequest('session/list', { cwd: serverCwd || '.' });
-        if (res && res.sessions) {
-          list = res.sessions;
-        }
-      } catch (e) {
-        // Fallback to /api/sessions endpoint
-        const apiRes = await fetch(`/api/sessions?cwd=${encodeURIComponent(serverCwd || '')}`).then(r => r.json());
-        if (apiRes && apiRes.sessions) {
-          list = apiRes.sessions;
-        }
-      }
-
-      sessions = list || [];
+      const res = await sendRequest('session/list', { cwd: serverCwd || '.' });
+      sessions = (res && res.sessions) ? res.sessions : [];
       renderSessionItems();
     } catch (err) {
-      console.warn('Failed to fetch sessions:', err);
+      console.warn('Failed to fetch sessions via kit acp:', err);
     }
   }
 
@@ -945,10 +936,102 @@
     currentCursorEl = null;
   }
 
+  // --- Attachments ---
+  let pendingAttachments = [];
+
+  function isTextDocument(file) {
+    if (file.type && file.type.startsWith('text/')) return true;
+    return /\.(txt|md|csv|json|xml|yaml|yml|log)$/i.test(file.name);
+  }
+
+  function renderAttachmentPreviews() {
+    attachmentPreviewList.innerHTML = '';
+    if (pendingAttachments.length === 0) {
+      attachmentPreviewList.classList.add('hidden');
+      return;
+    }
+    attachmentPreviewList.classList.remove('hidden');
+
+    pendingAttachments.forEach((att, idx) => {
+      const chip = document.createElement('div');
+      chip.className = 'attachment-chip';
+
+      if (att.isImage && att.dataUrl) {
+        const img = document.createElement('img');
+        img.className = 'attachment-thumb';
+        img.src = att.dataUrl;
+        img.alt = att.name;
+        chip.appendChild(img);
+      } else {
+        const icon = document.createElement('span');
+        icon.textContent = '📄';
+        chip.appendChild(icon);
+      }
+
+      const nameEl = document.createElement('span');
+      nameEl.className = 'attachment-name';
+      nameEl.textContent = att.name;
+      nameEl.title = att.name;
+      chip.appendChild(nameEl);
+
+      const removeBtn = document.createElement('button');
+      removeBtn.type = 'button';
+      removeBtn.className = 'attachment-remove-btn';
+      removeBtn.title = 'Remove attachment';
+      removeBtn.textContent = '×';
+      removeBtn.addEventListener('click', () => {
+        pendingAttachments.splice(idx, 1);
+        renderAttachmentPreviews();
+      });
+      chip.appendChild(removeBtn);
+
+      attachmentPreviewList.appendChild(chip);
+    });
+  }
+
+  if (uploadBtn && fileUploadInput) {
+    uploadBtn.addEventListener('click', () => {
+      fileUploadInput.click();
+    });
+
+    fileUploadInput.addEventListener('change', async (e) => {
+      const files = Array.from(e.target.files || []);
+      for (const file of files) {
+        const isImage = file.type.startsWith('image/');
+        const att = {
+          name: file.name,
+          mimeType: file.type || 'application/octet-stream',
+          size: file.size,
+          isImage,
+          dataUrl: null,
+          base64: null,
+          textContent: null
+        };
+
+        if (isImage || !isTextDocument(file)) {
+          const dataUrl = await new Promise((resolve) => {
+            const reader = new FileReader();
+            reader.onload = () => resolve(reader.result);
+            reader.readAsDataURL(file);
+          });
+          att.dataUrl = dataUrl;
+          const commaIdx = typeof dataUrl === 'string' ? dataUrl.indexOf(',') : -1;
+          att.base64 = commaIdx >= 0 ? dataUrl.slice(commaIdx + 1) : '';
+        } else {
+          att.textContent = await file.text();
+        }
+
+        pendingAttachments.push(att);
+      }
+      fileUploadInput.value = '';
+      renderAttachmentPreviews();
+    });
+  }
+
   // --- User Prompt Submission ---
   async function sendPrompt() {
     const text = promptInput.value.trim();
-    if (!text || isGenerating) return;
+    if ((!text && pendingAttachments.length === 0) || isGenerating) return;
 
     if (!sessionId) {
       renderErrorMessage('No active session. Initializing session, please wait...');
@@ -959,9 +1042,13 @@
       }
     }
 
+    const attachmentsToSend = pendingAttachments.slice();
+    pendingAttachments = [];
+    renderAttachmentPreviews();
+
     // Render User Message
     welcomeContainer.classList.add('hidden');
-    renderUserMessage(text);
+    renderUserMessage(text, attachmentsToSend);
 
     // Reset Input
     promptInput.value = '';
@@ -975,12 +1062,29 @@
     // Create assistant row for incoming stream
     createAssistantRow();
 
+    const promptParts = [];
+    if (text) {
+      promptParts.push({ type: 'text', text: text });
+    }
+    for (const att of attachmentsToSend) {
+      if (att.isImage) {
+        promptParts.push({ type: 'image', data: att.base64, mimeType: att.mimeType });
+      } else if (att.textContent !== null) {
+        promptParts.push({ type: 'text', text: `\n\n[Attached file: ${att.name}]\n${att.textContent}` });
+      } else {
+        promptParts.push({
+          type: 'resource',
+          resource: { uri: `file://${att.name}`, mimeType: att.mimeType, blob: att.base64 }
+        });
+      }
+    }
+
     try {
       nextId++;
       currentPromptRequestId = nextId;
       const res = await sendRequest('session/prompt', {
         sessionId: sessionId,
-        prompt: [{ type: 'text', text: text }]
+        prompt: promptParts
       });
       if (res && res.stopReason === 'cancelled') {
         renderNotice('Generation stopped by user.');
@@ -997,7 +1101,7 @@
     scrollToBottom();
   }
 
-  function renderUserMessage(text) {
+  function renderUserMessage(text, attachments = []) {
     const row = document.createElement('div');
     row.className = 'message-row';
 
@@ -1011,12 +1115,34 @@
     const bubble = document.createElement('div');
     bubble.className = 'user-bubble';
     bubble.dataset.raw = text;
-    if (window.marked) {
-      bubble.innerHTML = marked.parse(text);
-    } else {
-      bubble.textContent = text;
+    if (text) {
+      if (window.marked) {
+        bubble.innerHTML = marked.parse(text);
+      } else {
+        bubble.textContent = text;
+      }
+      attachCodeCopyButtons(bubble);
     }
-    attachCodeCopyButtons(bubble);
+
+    if (attachments.length > 0) {
+      const attContainer = document.createElement('div');
+      attContainer.className = 'message-attachments';
+      for (const att of attachments) {
+        if (att.isImage && att.dataUrl) {
+          const img = document.createElement('img');
+          img.className = 'message-attachment-img';
+          img.src = att.dataUrl;
+          img.alt = att.name;
+          attContainer.appendChild(img);
+        } else {
+          const doc = document.createElement('div');
+          doc.className = 'message-attachment-doc';
+          doc.textContent = `📄 ${att.name}`;
+          attContainer.appendChild(doc);
+        }
+      }
+      bubble.appendChild(attContainer);
+    }
 
     content.appendChild(bubble);
     row.appendChild(avatar);
@@ -1174,7 +1300,88 @@
 
   sendBtn.addEventListener('click', sendPrompt);
   stopBtn.addEventListener('click', stopGeneration);
-  newChatBtn.addEventListener('click', () => startNewSession());
+  const cwdInfo = document.getElementById('cwdInfo');
+  const folderModalBackdrop = document.getElementById('folderModalBackdrop');
+  const folderUpBtn = document.getElementById('folderUpBtn');
+  const folderPathInput = document.getElementById('folderPathInput');
+  const folderList = document.getElementById('folderList');
+  const cancelFolderBtn = document.getElementById('cancelFolderBtn');
+  const confirmFolderBtn = document.getElementById('confirmFolderBtn');
+  let folderCurrentParent = '';
+
+  async function loadFolderPicker(targetPath) {
+    try {
+      const res = await fetch(`/api/dirs?path=${encodeURIComponent(targetPath || '')}`);
+      if (!res.ok) return;
+      const data = await res.json();
+      folderPathInput.value = data.path;
+      folderCurrentParent = data.parent || data.path;
+      folderList.innerHTML = '';
+
+      if (!data.dirs || data.dirs.length === 0) {
+        const empty = document.createElement('div');
+        empty.className = 'loading-state';
+        empty.textContent = 'No subdirectories';
+        folderList.appendChild(empty);
+        return;
+      }
+
+      data.dirs.forEach((dirName) => {
+        const item = document.createElement('div');
+        item.className = 'folder-item';
+        item.textContent = `📁 ${dirName}`;
+        item.addEventListener('click', () => {
+          const base = data.path.endsWith('/') ? data.path.slice(0, -1) : data.path;
+          loadFolderPicker(`${base}/${dirName}`);
+        });
+        folderList.appendChild(item);
+      });
+    } catch (err) {
+      console.warn('Failed to load directories:', err);
+    }
+  }
+
+  if (cwdInfo && folderModalBackdrop) {
+    cwdInfo.addEventListener('click', () => {
+      folderModalBackdrop.classList.remove('hidden');
+      loadFolderPicker(serverCwd || '');
+    });
+
+    folderUpBtn.addEventListener('click', () => {
+      if (folderCurrentParent) loadFolderPicker(folderCurrentParent);
+    });
+
+    folderPathInput.addEventListener('keydown', (e) => {
+      if (e.key === 'Enter') {
+        e.preventDefault();
+        loadFolderPicker(folderPathInput.value.trim());
+      }
+    });
+
+    cancelFolderBtn.addEventListener('click', () => {
+      folderModalBackdrop.classList.add('hidden');
+    });
+
+    folderModalBackdrop.addEventListener('click', (e) => {
+      if (e.target === folderModalBackdrop) folderModalBackdrop.classList.add('hidden');
+    });
+
+    confirmFolderBtn.addEventListener('click', async () => {
+      const chosen = folderPathInput.value.trim();
+      folderModalBackdrop.classList.add('hidden');
+      if (!chosen || chosen === serverCwd) return;
+      serverCwd = chosen;
+      cwdText.textContent = serverCwd;
+      cwdText.title = serverCwd;
+      await startNewSession();
+      fetchSessions();
+    });
+  }
+
+  newChatBtn.addEventListener('click', async () => {
+    await startNewSession();
+    fetchSessions();
+  });
 
   clearChatBtn.addEventListener('click', () => {
     messagesList.innerHTML = '';
@@ -1359,8 +1566,9 @@
   }
 
   if (topNavNewChatBtn) {
-    topNavNewChatBtn.addEventListener('click', () => {
-      startNewSession();
+    topNavNewChatBtn.addEventListener('click', async () => {
+      await startNewSession();
+      fetchSessions();
     });
   }
 

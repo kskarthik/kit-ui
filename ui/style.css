@@ -155,7 +155,6 @@ h1, h2, h3, h4, h5, h6 {
 
 /* Collapsed state on desktop */
 .sidebar.collapsed {
-  margin-left: calc(-1 * var(--sidebar-width));
   width: 0;
   overflow: hidden;
   opacity: 0;
@@ -1409,6 +1408,107 @@ h1, h2, h3, h4, h5, h6 {
   gap: 0.4rem;
 }
 
+.upload-btn {
+  width: 34px;
+  height: 34px;
+  border-radius: 6px;
+  border: 1px solid transparent;
+  background: transparent;
+  color: var(--text-muted);
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  cursor: pointer;
+  transition: all var(--transition-fast);
+}
+
+.upload-btn:hover {
+  color: var(--suse-mint);
+  background-color: var(--bg-tertiary);
+  border-color: var(--border-color);
+}
+
+.upload-btn:focus-visible {
+  outline: 2px solid var(--suse-waterhole);
+  outline-offset: 1px;
+}
+
+.attachment-preview-list {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  margin-bottom: 0.5rem;
+}
+
+.attachment-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.45rem;
+  background-color: var(--bg-secondary);
+  border: 1px solid var(--border-color);
+  border-radius: 6px;
+  padding: 0.3rem 0.5rem;
+  font-size: 0.8rem;
+  color: var(--text-primary);
+  max-width: 240px;
+}
+
+.attachment-thumb {
+  width: 24px;
+  height: 24px;
+  border-radius: 4px;
+  object-fit: cover;
+  flex-shrink: 0;
+}
+
+.attachment-name {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.attachment-remove-btn {
+  background: transparent;
+  border: none;
+  color: var(--text-muted);
+  cursor: pointer;
+  font-size: 1rem;
+  line-height: 1;
+  padding: 0 0.15rem;
+  border-radius: 4px;
+}
+
+.attachment-remove-btn:hover {
+  color: var(--status-red-bg);
+}
+
+.message-attachments {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.5rem;
+  margin-top: 0.5rem;
+}
+
+.message-attachment-img {
+  max-width: 220px;
+  max-height: 160px;
+  border-radius: 6px;
+  border: 1px solid var(--border-color);
+  object-fit: cover;
+}
+
+.message-attachment-doc {
+  display: inline-flex;
+  align-items: center;
+  gap: 0.4rem;
+  background-color: var(--bg-tertiary);
+  border: 1px solid var(--border-color);
+  border-radius: 6px;
+  padding: 0.3rem 0.6rem;
+  font-size: 0.8rem;
+  color: var(--text-secondary);
+}
+
 .clear-chat-btn {
   width: 34px;
   height: 34px;
@@ -1447,12 +1547,20 @@ h1, h2, h3, h4, h5, h6 {
 }
 
 .send-btn {
-  background-color: var(--suse-jungle);
-  color: var(--suse-white);
+  background: transparent;
+  color: var(--text-muted);
+  border: 1px solid transparent;
 }
 
 .send-btn:hover:not(:disabled) {
-  background-color: var(--suse-jungle-400);
+  color: var(--suse-mint);
+  background-color: var(--bg-tertiary);
+  border-color: var(--border-color);
+}
+
+.send-btn:focus-visible {
+  outline: 2px solid var(--suse-waterhole);
+  outline-offset: 1px;
 }
 
 .send-btn:disabled {
@@ -1705,4 +1813,62 @@ h1, h2, h3, h4, h5, h6 {
   .top-nav {
     padding: 0 1rem;
   }
+}
+
+/* Folder Picker Modal */
+.cwd-info {
+  cursor: pointer;
+}
+
+.folder-modal-dialog {
+  max-width: 480px;
+  width: 92%;
+}
+
+.folder-path-bar {
+  display: flex;
+  align-items: center;
+  gap: 0.4rem;
+  margin-bottom: 0.6rem;
+}
+
+.folder-path-input {
+  flex: 1;
+}
+
+.folder-list {
+  max-height: 260px;
+  overflow-y: auto;
+  border: 1px solid var(--border-color);
+  border-radius: 6px;
+  background-color: var(--bg-primary);
+  margin-bottom: 1rem;
+}
+
+.folder-item {
+  display: flex;
+  align-items: center;
+  gap: 0.5rem;
+  padding: 0.45rem 0.7rem;
+  cursor: pointer;
+  font-size: 0.85rem;
+  color: var(--text-primary);
+  border-bottom: 1px solid var(--border-color);
+}
+
+.folder-item:last-child {
+  border-bottom: none;
+}
+
+.folder-item:hover {
+  background-color: var(--bg-hover);
+}
+
+.confirm-folder-btn {
+  background-color: var(--suse-jungle);
+  color: var(--suse-white);
+}
+
+.confirm-folder-btn:hover {
+  background-color: var(--suse-jungle-400);
 }

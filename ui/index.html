@@ -134,8 +134,6 @@
         <div class="session-info">
           <span class="session-model-badge" id="currentModelBadge">Agent initializing</span>
           <span class="session-id-text" id="currentSessionBadge"></span>
-        </div>
-        <div class="nav-actions">
           <button class="icon-btn danger-hover" id="deleteCurrentSessionBtn" title="Delete current session">
             <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
               <polyline points="3 6 5 6 21 6"></polyline>
@@ -145,6 +143,7 @@
             </svg>
           </button>
         </div>
+        <div class="nav-actions"></div>
       </header>
 
       <!-- Message History List -->
@@ -187,8 +186,24 @@
           </div>
         </div>
 
+        <!-- Attachment Preview Strip -->
+        <div class="attachment-preview-list hidden" id="attachmentPreviewList"></div>
+
         <!-- Input Box -->
         <div class="input-box-wrapper">
+          <button class="clear-chat-btn" id="clearChatBtn" title="Clear chat history" aria-label="Clear chat history" type="button">
+            <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
+              <polyline points="3 6 5 6 21 6"></polyline>
+              <path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"></path>
+            </svg>
+          </button>
+          <input
+            type="file"
+            id="fileUploadInput"
+            class="hidden"
+            multiple
+            accept="image/*,.pdf,.txt,.md,.csv,.json,.xml,.yaml,.yml,.log,.doc,.docx"
+          />
           <textarea
             id="promptInput"
             class="prompt-textarea"
@@ -197,10 +212,9 @@
           ></textarea>
           
           <div class="input-buttons">
-            <button class="clear-chat-btn" id="clearChatBtn" title="Clear chat history" aria-label="Clear chat history" type="button">
-              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
-                <polyline points="3 6 5 6 21 6"></polyline>
-                <path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6m3 0V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"></path>
+            <button class="upload-btn" id="uploadBtn" title="Attach photo or document" aria-label="Attach photo or document" type="button">
+              <svg width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+                <path d="M21.44 11.05l-9.19 9.19a6 6 0 0 1-8.49-8.49l9.19-9.19a4 4 0 0 1 5.66 5.66l-9.2 9.19a2 2 0 0 1-2.83-2.83l8.49-8.48"></path>
               </svg>
             </button>
             <button class="stop-btn hidden" id="stopBtn" title="Stop generation">
@@ -229,6 +243,24 @@
       <div class="modal-actions">
         <button class="modal-btn cancel-btn" id="cancelDeleteBtn">Cancel</button>
         <button class="modal-btn confirm-delete-btn" id="confirmDeleteBtn">Delete</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- Folder Picker Modal -->
+  <div class="modal-backdrop hidden" id="folderModalBackdrop">
+    <div class="modal-dialog folder-modal-dialog">
+      <div class="modal-header">
+        <h3 class="modal-title">Select working directory</h3>
+      </div>
+      <div class="folder-path-bar">
+        <button class="icon-btn" id="folderUpBtn" title="Parent directory" type="button">↑</button>
+        <input type="text" id="folderPathInput" class="search-input folder-path-input" spellcheck="false" />
+      </div>
+      <div class="folder-list" id="folderList"></div>
+      <div class="modal-actions">
+        <button class="modal-btn cancel-btn" id="cancelFolderBtn" type="button">Cancel</button>
+        <button class="modal-btn confirm-folder-btn" id="confirmFolderBtn" type="button">Select folder</button>
       </div>
     </div>
   </div>

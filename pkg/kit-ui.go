@@ -13,6 +13,7 @@ import (
 	"os"
 	"os/exec"
 	"os/signal"
+	"path/filepath"
 	"strings"
 	"sync"
 	"syscall"
@@ -297,6 +298,32 @@ func Run(cfg *Config, uiFS fs.FS) error {
 		}
 		w.Header().Set("Content-Type", "application/json")
 		_ = json.NewEncoder(w).Encode(info)
+	})
+
+	// 1b. Directory listing endpoint for folder picker
+	mux.HandleFunc("/api/dirs", func(w http.ResponseWriter, r *http.Request) {
+		target := strings.TrimSpace(r.URL.Query().Get("path"))
+		if target == "" {
+			target, _ = os.Getwd()
+		}
+		target = filepath.Clean(target)
+		entries, err := os.ReadDir(target)
+		if err != nil {
+			http.Error(w, fmt.Sprintf("Cannot read directory: %v", err), http.StatusBadRequest)
+			return
+		}
+		dirs := make([]string, 0)
+		for _, entry := range entries {
+			if entry.IsDir() && !strings.HasPrefix(entry.Name(), ".") {
+				dirs = append(dirs, entry.Name())
+			}
+		}
+		w.Header().Set("Content-Type", "application/json")
+		_ = json.NewEncoder(w).Encode(map[string]any{
+			"path":   target,
+			"parent": filepath.Dir(target),
+			"dirs":   dirs,
+		})
 	})
 
 	// 2. Server-Sent Events endpoint (/events)

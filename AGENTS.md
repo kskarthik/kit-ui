@@ -46,6 +46,9 @@ go run main.go
 # Build single standalone binary
 go build -o kit-ui main.go
 
+# Formatting
+go fmt
+
 # Run with custom port or host
 ./kit-ui -p 8080 -H 127.0.0.1
 ./kit-ui --addr :3000
