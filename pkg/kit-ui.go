@@ -388,8 +388,7 @@ func Run(cfg *Config, uiFS fs.FS) error {
 		if err := json.Unmarshal(body, &rpcReq); err == nil {
 			if rpcReq.Method == "session/delete" {
 				sessionID, _ := rpcReq.Params["sessionId"].(string)
-				cwd, _ := os.Getwd()
-				if err := DeleteLocalSession(sessionID, cwd, acpManager); err != nil {
+				if err := DeleteLocalSession(sessionID, cfg.Cwd, acpManager); err != nil {
 					log.Printf("[Session] Delete error: %v", err)
 				}
 				if rpcReq.ID != nil {
@@ -415,8 +414,7 @@ func Run(cfg *Config, uiFS fs.FS) error {
 				}
 				cwdVal, _ := rpcReq.Params["cwd"].(string)
 				if strings.TrimSpace(cwdVal) == "" {
-					cwd, _ := os.Getwd()
-					rpcReq.Params["cwd"] = cwd
+					rpcReq.Params["cwd"] = cfg.Cwd
 
 					var fullMsg map[string]any
 					if err := json.Unmarshal(body, &fullMsg); err == nil {
@@ -439,7 +437,7 @@ func Run(cfg *Config, uiFS fs.FS) error {
 
 	// 4. Session management REST endpoint (/api/sessions)
 	mux.HandleFunc("/api/sessions", func(w http.ResponseWriter, r *http.Request) {
-		cwd, _ := os.Getwd()
+		cwd := cfg.Cwd
 		w.Header().Set("Content-Type", "application/json")
 
 		switch r.Method {

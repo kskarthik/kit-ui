@@ -8,6 +8,7 @@
   const pendingRequests = new Map();
 
   let sessionId = null;
+  let currentSessionHasMessages = false;
   let serverCwd = '';
   let currentModel = '';
   let currentApproval = 'ask';
@@ -142,8 +143,8 @@
           }
         });
         console.log('[ACP] Initialized:', result);
-        await startNewSession();
         await fetchSessions();
+        await startNewSession();
       } catch (err) {
         console.error('[ACP] Init failed:', err);
         updateStatus('disconnected', 'Init failed');
@@ -242,7 +243,15 @@
   }
 
   // --- Session Management ---
-  async function startNewSession() {
+  async function startNewSession(refreshBefore = false) {
+    if (sessionId) {
+      const prevId = sessionId;
+      await sendRequest('session/close', { sessionId: prevId }).catch(() => {});
+    }
+    if (refreshBefore) {
+      await fetchSessions();
+    }
+    currentSessionHasMessages = false;
     closeMobileSidebar();
     clearChatView();
     updateStatus('connecting', 'Creating session...');
@@ -286,9 +295,15 @@
       return;
     }
 
+    if (sessionId && sessionId !== sid) {
+      const prevId = sessionId;
+      await sendRequest('session/close', { sessionId: prevId }).catch(() => {});
+    }
+
     closeMobileSidebar();
     clearChatView();
     sessionId = sid;
+    currentSessionHasMessages = true;
     currentSessionBadge.textContent = `#${sid.slice(0, 8)}`;
     updateStatus('connecting', 'Loading session...');
     renderSessionItems();
@@ -441,12 +456,11 @@
       console.log('[Session] Deleted:', sid);
 
       if (sid === sessionId) {
-        await startNewSession();
+        await startNewSession(true);
       } else {
         updateStatus('connected', 'Ready');
+        await fetchSessions();
       }
-
-      await fetchSessions();
     } catch (err) {
       console.error('Failed to delete session:', err);
       updateStatus('connected', 'Ready');
@@ -1108,6 +1122,7 @@
     stopBtn.classList.remove('hidden');
 
     // Create assistant row for incoming stream
+    currentSessionHasMessages = true;
     createAssistantRow();
     userScrolledUp = false;
     scrollToBottom(true);
@@ -1423,14 +1438,12 @@
       serverCwd = chosen;
       cwdText.textContent = serverCwd;
       cwdText.title = serverCwd;
-      await startNewSession();
-      fetchSessions();
+      await startNewSession(true);
     });
   }
 
   newChatBtn.addEventListener('click', async () => {
-    await startNewSession();
-    fetchSessions();
+    await startNewSession(true);
   });
 
   clearChatBtn.addEventListener('click', () => {
@@ -1485,8 +1498,12 @@
 
   // Refresh sessions list
   if (refreshSessionsBtn) {
-    refreshSessionsBtn.addEventListener('click', () => {
-      fetchSessions();
+    refreshSessionsBtn.addEventListener('click', async () => {
+      if (sessionId && !currentSessionHasMessages) {
+        await startNewSession(true);
+      } else {
+        fetchSessions();
+      }
     });
   }
 
@@ -1619,8 +1636,7 @@
 
   if (topNavNewChatBtn) {
     topNavNewChatBtn.addEventListener('click', async () => {
-      await startNewSession();
-      fetchSessions();
+      await startNewSession(true);
     });
   }
 
