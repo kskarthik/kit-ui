@@ -474,6 +474,23 @@
     return date.toLocaleDateString(undefined, { month: 'short', day: 'numeric' });
   }
 
+  const STORAGE_KEY_MODEL = 'kit-ui:model';
+  const STORAGE_KEY_APPROVAL = 'kit-ui:approval';
+
+  function getSavedPref(key) {
+    try {
+      return localStorage.getItem(key);
+    } catch (_) {
+      return null;
+    }
+  }
+
+  function setSavedPref(key, value) {
+    try {
+      if (value) localStorage.setItem(key, value);
+    } catch (_) {}
+  }
+
   function populateConfigOptions(options) {
     for (const opt of options) {
       if (opt.id === 'model') {
@@ -490,17 +507,45 @@
           if (o.value === opt.currentValue) optEl.selected = true;
           modelSelect.appendChild(optEl);
         }
+
+        const savedModel = getSavedPref(STORAGE_KEY_MODEL);
+        if (savedModel && allOpts.some(o => o.value === savedModel) && savedModel !== opt.currentValue) {
+          modelSelect.value = savedModel;
+          currentModel = savedModel;
+          currentModelBadge.textContent = formatModelName(savedModel);
+          if (sessionId) {
+            sendRequest('session/set_config_option', {
+              sessionId: sessionId,
+              configId: 'model',
+              value: savedModel
+            }).catch(err => console.error('Failed to restore saved model:', err));
+          }
+        }
       } else if (opt.id === 'approval') {
         approvalSelect.innerHTML = '';
         approvalSelect.disabled = false;
         currentApproval = opt.currentValue;
 
-        for (const o of opt.options || []) {
+        const approvalOpts = opt.options || [];
+        for (const o of approvalOpts) {
           const optEl = document.createElement('option');
           optEl.value = o.value;
           optEl.textContent = o.name || o.value;
           if (o.value === opt.currentValue) optEl.selected = true;
           approvalSelect.appendChild(optEl);
+        }
+
+        const savedApproval = getSavedPref(STORAGE_KEY_APPROVAL);
+        if (savedApproval && approvalOpts.some(o => o.value === savedApproval) && savedApproval !== opt.currentValue) {
+          approvalSelect.value = savedApproval;
+          currentApproval = savedApproval;
+          if (sessionId) {
+            sendRequest('session/set_config_option', {
+              sessionId: sessionId,
+              configId: 'approval',
+              value: savedApproval
+            }).catch(err => console.error('Failed to restore saved approval:', err));
+          }
         }
       }
     }
@@ -872,15 +917,24 @@
     `;
   }
 
+  function createErrorCard(text, targetToRemove) {
+    const errBox = document.createElement('div');
+    errBox.className = 'error-card';
+    errBox.innerHTML = `
+      <div class="error-card-icon">■</div>
+      <div class="error-card-content">${escapeHtml(text)}</div>
+      <button type="button" class="error-card-dismiss" title="Dismiss" aria-label="Dismiss error">×</button>
+    `;
+    const dismissBtn = errBox.querySelector('.error-card-dismiss');
+    dismissBtn.addEventListener('click', () => {
+      (targetToRemove || errBox).remove();
+    });
+    return errBox;
+  }
+
   function renderErrorMessage(text) {
     if (currentAssistantRow && currentBodyEl) {
-      const errBox = document.createElement('div');
-      errBox.className = 'error-card';
-      errBox.innerHTML = `
-        <div class="error-card-icon">■</div>
-        <div class="error-card-content">${escapeHtml(text)}</div>
-      `;
-      currentBodyEl.appendChild(errBox);
+      currentBodyEl.appendChild(createErrorCard(text));
     } else {
       welcomeContainer.classList.add('hidden');
       const row = document.createElement('div');
@@ -890,13 +944,7 @@
       avatar.textContent = '■';
       const content = document.createElement('div');
       content.className = 'message-content';
-      const errBox = document.createElement('div');
-      errBox.className = 'error-card';
-      errBox.innerHTML = `
-        <div class="error-card-icon">■</div>
-        <div class="error-card-content">${escapeHtml(text)}</div>
-      `;
-      content.appendChild(errBox);
+      content.appendChild(createErrorCard(text, row));
       row.appendChild(avatar);
       row.appendChild(content);
       messagesList.appendChild(row);
@@ -1061,6 +1109,8 @@
 
     // Create assistant row for incoming stream
     createAssistantRow();
+    userScrolledUp = false;
+    scrollToBottom(true);
 
     const promptParts = [];
     if (text) {
@@ -1391,6 +1441,7 @@
   // Settings changes
   modelSelect.addEventListener('change', () => {
     const val = modelSelect.value;
+    if (val) setSavedPref(STORAGE_KEY_MODEL, val);
     if (sessionId && val) {
       currentModel = val;
       currentModelBadge.textContent = formatModelName(val);
@@ -1404,6 +1455,7 @@
 
   approvalSelect.addEventListener('change', () => {
     const val = approvalSelect.value;
+    if (val) setSavedPref(STORAGE_KEY_APPROVAL, val);
     if (sessionId && val) {
       currentApproval = val;
       sendRequest('session/set_config_option', {
@@ -1607,7 +1659,17 @@
     activeToolCards.clear();
   }
 
-  function scrollToBottom() {
+  let userScrolledUp = false;
+
+  if (chatViewport) {
+    chatViewport.addEventListener('scroll', () => {
+      const distanceFromBottom = chatViewport.scrollHeight - chatViewport.scrollTop - chatViewport.clientHeight;
+      userScrolledUp = distanceFromBottom > 80;
+    });
+  }
+
+  function scrollToBottom(force = false) {
+    if (!force && userScrolledUp) return;
     chatViewport.scrollTop = chatViewport.scrollHeight;
   }
 
@@ -1710,26 +1772,32 @@
     });
   }
 
+  const ICON_COPY = `<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><rect x="9" y="9" width="13" height="13" rx="2" ry="2"></rect><path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1"></path></svg>`;
+  const ICON_CHECK = `<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.5" stroke-linecap="round" stroke-linejoin="round"><polyline points="20 6 9 17 4 12"></polyline></svg>`;
+
   function attachCodeCopyButtons(container) {
     container.querySelectorAll('pre').forEach((pre) => {
       if (pre.querySelector('.copy-code-btn')) return;
 
       const code = pre.querySelector('code');
-      const header = document.createElement('div');
-      header.className = 'code-header';
-
       const btn = document.createElement('button');
+      btn.type = 'button';
       btn.className = 'copy-code-btn';
-      btn.textContent = 'Copy';
+      btn.title = 'Copy code';
+      btn.setAttribute('aria-label', 'Copy code');
+      btn.innerHTML = ICON_COPY;
       btn.onclick = () => {
         copyToClipboard(code ? code.innerText : pre.innerText).then(() => {
-          btn.textContent = 'Copied!';
-          setTimeout(() => (btn.textContent = 'Copy'), 2000);
+          btn.innerHTML = ICON_CHECK;
+          btn.title = 'Copied!';
+          setTimeout(() => {
+            btn.innerHTML = ICON_COPY;
+            btn.title = 'Copy code';
+          }, 2000);
         });
       };
 
-      header.appendChild(btn);
-      pre.parentNode.insertBefore(header, pre);
+      pre.appendChild(btn);
     });
   }
 

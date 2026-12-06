@@ -4,6 +4,7 @@ import (
 	"flag"
 	"fmt"
 	"os"
+	"path/filepath"
 	"strings"
 )
 
@@ -14,6 +15,7 @@ type Config struct {
 	Addr       string
 	ListenAddr string
 	KitBin     string
+	Cwd        string
 }
 
 // ParseCLI parses command-line arguments and environment variables into Config.
@@ -31,6 +33,12 @@ func ParseCLI(args []string) *Config {
 	defaultKit := "/home/sai/go/bin/kit"
 	if k := os.Getenv("KIT_BIN"); k != "" {
 		defaultKit = k
+	}
+
+	home, _ := os.UserHomeDir()
+	defaultCwd := filepath.Join(home, ".kit-ui")
+	if c := os.Getenv("KIT_CWD"); c != "" {
+		defaultCwd = c
 	}
 
 	fs := flag.NewFlagSet("kit-ui", flag.ExitOnError)
@@ -51,6 +59,10 @@ func ParseCLI(args []string) *Config {
 	fs.StringVar(&kitBin, "kit", defaultKit, "Path to kit binary (env: KIT_BIN)")
 	fs.StringVar(&kitBin, "k", defaultKit, "Path to kit binary (shorthand)")
 
+	var cwd string
+	fs.StringVar(&cwd, "cwd", defaultCwd, "Default working directory (env: KIT_CWD)")
+	fs.StringVar(&cwd, "c", defaultCwd, "Default working directory (shorthand)")
+
 	fs.Usage = func() {
 		fmt.Fprintf(os.Stderr, "kit-ui - Responsive Web UI for Kit Agent Client Protocol (ACP)\n\n")
 		fmt.Fprintf(os.Stderr, "Usage:\n")
@@ -60,10 +72,21 @@ func ParseCLI(args []string) *Config {
 		fmt.Fprintf(os.Stderr, "  -H, --host string   HTTP server host/bind address (default \"0.0.0.0\", env: BIND_HOST)\n")
 		fmt.Fprintf(os.Stderr, "  -a, --addr string   Combined listen address, e.g. '127.0.0.1:8080' or ':3000' (overrides host and port)\n")
 		fmt.Fprintf(os.Stderr, "  -k, --kit string    Path to kit binary (default \"/home/sai/go/bin/kit\", env: KIT_BIN)\n")
+		fmt.Fprintf(os.Stderr, "  -c, --cwd string    Default working directory (default \"~/.kit-ui\", env: KIT_CWD)\n")
 		fmt.Fprintf(os.Stderr, "  -h, --help          Show this help message\n")
 	}
 
 	_ = fs.Parse(args)
+
+	if strings.HasPrefix(cwd, "~/") && home != "" {
+		cwd = filepath.Join(home, cwd[2:])
+	} else if cwd == "~" && home != "" {
+		cwd = home
+	}
+	if abs, err := filepath.Abs(cwd); err == nil {
+		cwd = abs
+	}
+	_ = os.MkdirAll(cwd, 0o755)
 
 	listenAddr := fmt.Sprintf("%s:%s", host, port)
 	if addr != "" {
@@ -76,6 +99,7 @@ func ParseCLI(args []string) *Config {
 		Addr:       addr,
 		ListenAddr: listenAddr,
 		KitBin:     kitBin,
+		Cwd:        cwd,
 	}
 }
 

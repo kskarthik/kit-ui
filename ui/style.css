@@ -610,6 +610,8 @@ h1, h2, h3, h4, h5, h6 {
 /* Main Area */
 .main-container {
   flex: 1;
+  min-width: 0;
+  width: 100%;
   display: flex;
   flex-direction: column;
   height: 100vh;
@@ -725,7 +727,10 @@ h1, h2, h3, h4, h5, h6 {
 /* Chat Viewport */
 .chat-viewport {
   flex: 1;
+  width: 100%;
+  min-width: 0;
   overflow-y: auto;
+  overflow-x: hidden;
   padding: 1.5rem;
   display: flex;
   flex-direction: column;
@@ -1245,6 +1250,9 @@ h1, h2, h3, h4, h5, h6 {
 
 .assistant-body table,
 .user-bubble table {
+  display: block;
+  max-width: 100%;
+  overflow-x: auto;
   width: 100%;
   border-collapse: collapse;
   margin: 0.75rem 0;
@@ -1813,6 +1821,14 @@ h1, h2, h3, h4, h5, h6 {
   .top-nav {
     padding: 0 1rem;
   }
+
+  .chat-viewport {
+    padding: 1rem 0.75rem;
+  }
+
+  .welcome-container {
+    padding: 1rem 0;
+  }
 }
 
 /* Folder Picker Modal */
@@ -1871,4 +1887,52 @@ h1, h2, h3, h4, h5, h6 {
 
 .confirm-folder-btn:hover {
   background-color: var(--suse-jungle-400);
+}
+
+/* Code block top-right copy icon */
+.assistant-body pre,
+.user-bubble pre {
+  position: relative;
+}
+
+.copy-code-btn {
+  position: absolute;
+  top: 0.45rem;
+  right: 0.45rem;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  width: 28px;
+  height: 28px;
+  padding: 0;
+  border-radius: 6px;
+  border: 1px solid var(--border-color);
+  background-color: var(--bg-secondary);
+  color: var(--text-muted);
+  cursor: pointer;
+  opacity: 0.8;
+  transition: all var(--transition-fast);
+}
+
+.copy-code-btn:hover {
+  opacity: 1;
+  color: var(--suse-mint);
+  border-color: var(--suse-mint);
+}
+
+.error-card-dismiss {
+  margin-left: auto;
+  background: transparent;
+  border: none;
+  color: inherit;
+  font-size: 1.1rem;
+  line-height: 1;
+  cursor: pointer;
+  padding: 0 0.25rem;
+  opacity: 0.75;
+  flex-shrink: 0;
+}
+
+.error-card-dismiss:hover {
+  opacity: 1;
 }

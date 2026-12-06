@@ -289,10 +289,9 @@ func Run(cfg *Config, uiFS fs.FS) error {
 
 	// 1. Info endpoint
 	mux.HandleFunc("/api/info", func(w http.ResponseWriter, r *http.Request) {
-		cwd, _ := os.Getwd()
 		info := map[string]any{
 			"status":        "ok",
-			"cwd":           cwd,
+			"cwd":           cfg.Cwd,
 			"kitBin":        cfg.KitBin,
 			"activeClients": acpManager.ClientCount(),
 		}
@@ -304,7 +303,7 @@ func Run(cfg *Config, uiFS fs.FS) error {
 	mux.HandleFunc("/api/dirs", func(w http.ResponseWriter, r *http.Request) {
 		target := strings.TrimSpace(r.URL.Query().Get("path"))
 		if target == "" {
-			target, _ = os.Getwd()
+			target = cfg.Cwd
 		}
 		target = filepath.Clean(target)
 		entries, err := os.ReadDir(target)
