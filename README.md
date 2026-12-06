@@ -21,11 +21,6 @@ A lightweight, Single Page Application (SPA) designed to communicate with `kit a
   - Multi-step execution plans (`plan`).
   - Slash command autocomplete (`/`) with keyboard navigation.
   - Model and tool approval mode selection.
-- **SUSE Corporate Brand Design System V2.1**:
-  - Pine (`#0c322c`), Jungle (`#30ba78`), Mint (`#90ebcd`), White (`#ffffff`), and Fog (`#efefef`).
-  - Typography: Google Fonts `"SUSE", Verdana, sans-serif` and `"SUSE Mono", "Roboto Mono", monospace`.
-  - Sentence-case, medium-weight (`500`), left-aligned headlines.
-  - Semantic accessibility status symbols: Healthy (`●`), Caution (`▲`), Critical (`■`).
 
 ## Getting Started
 

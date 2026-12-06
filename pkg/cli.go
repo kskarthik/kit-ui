@@ -30,7 +30,7 @@ func ParseCLI(args []string) *Config {
 		defaultHost = h
 	}
 
-	defaultKit := "/home/sai/go/bin/kit"
+	defaultKit := "/usr/bin/kit"
 	if k := os.Getenv("KIT_BIN"); k != "" {
 		defaultKit = k
 	}
