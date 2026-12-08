@@ -2,7 +2,8 @@
 
 A lightweight, Single Page Application (SPA) designed to communicate with `kit acp` using the Agent Client Protocol (ACP) over Server-Sent Events (SSE) and HTTP POST JSON-RPC 2.0.
 
-<img width="1880" height="902" alt="kit-ui" src="https://github.com/user-attachments/assets/ce2d932a-99f7-46f0-ac1a-997b20ac3952" />
+## Screenshot
+<img width="1880" height="902" alt="kit-ui" src="https://github.com/user-attachments/assets/fdbe6016-5ba2-4242-9550-88ad4144d177" />
 
 
 ## Features
