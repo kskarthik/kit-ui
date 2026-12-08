@@ -2,7 +2,8 @@
 
 A lightweight, Single Page Application (SPA) designed to communicate with `kit acp` using the Agent Client Protocol (ACP) over Server-Sent Events (SSE) and HTTP POST JSON-RPC 2.0.
 
-<img width="1880" height="902" alt="image" src="https://github.com/user-attachments/assets/7c7687f4-5bf3-416e-9562-7f218454bba7" />
+<img width="1880" height="902" alt="kit-ui" src="https://github.com/user-attachments/assets/ce2d932a-99f7-46f0-ac1a-997b20ac3952" />
+
 
 ## Features
 - **100% Go Standard Library**: Zero external Go modules (`go.mod` has no external dependencies).
