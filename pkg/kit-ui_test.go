@@ -283,3 +283,58 @@ func TestRpcSessionDeleteHandler(t *testing.T) {
 		t.Errorf("Expected session file to be deleted via RPC")
 	}
 }
+
+func TestReadLinesLargePayload(t *testing.T) {
+	// Larger than bufio.Scanner's default 64KB token limit
+	largePayload := strings.Repeat("A", 256*1024)
+	input := largePayload + "\nsecond-line\n"
+
+	var lines []string
+	var gotErr error
+	readLines(strings.NewReader(input), func(line string) {
+		lines = append(lines, line)
+	}, func(err error) {
+		gotErr = err
+	})
+
+	if gotErr != nil {
+		t.Fatalf("readLines returned unexpected error: %v", gotErr)
+	}
+	if len(lines) != 2 {
+		t.Fatalf("Expected 2 lines, got %d", len(lines))
+	}
+	if len(lines[0]) != 256*1024 {
+		t.Errorf("Expected first line length %d, got %d", 256*1024, len(lines[0]))
+	}
+	if lines[1] != "second-line" {
+		t.Errorf("Expected second line 'second-line', got %q", lines[1])
+	}
+}
+
+func TestExtractSessionMetaLargeImageLine(t *testing.T) {
+	tmpDir := t.TempDir()
+	sessionFile := filepath.Join(tmpDir, "large-image.jsonl")
+
+	// Simulate a >2MB base64 image line followed by a later timestamped message
+	bigBase64 := strings.Repeat("B", 2500*1024)
+	content := fmt.Sprintf(
+		"{\"type\":\"session\",\"version\":3,\"id\":\"big-img-1\",\"timestamp\":\"2026-12-01T10:00:00Z\",\"cwd\":\"/tmp/work\"}\n"+
+			"{\"type\":\"message\",\"role\":\"user\",\"timestamp\":\"2026-12-01T10:01:00Z\",\"parts\":[{\"type\":\"image\",\"data\":{\"data\":\"%s\"}},{\"type\":\"text\",\"data\":{\"text\":\"Describe this image\"}}]}\n"+
+			"{\"type\":\"message\",\"role\":\"assistant\",\"timestamp\":\"2026-12-01T10:02:00Z\",\"parts\":[{\"type\":\"text\",\"data\":{\"text\":\"Done\"}}]}\n",
+		bigBase64,
+	)
+	if err := os.WriteFile(sessionFile, []byte(content), 0644); err != nil {
+		t.Fatalf("WriteFile failed: %v", err)
+	}
+
+	meta, err := extractSessionMeta(sessionFile)
+	if err != nil {
+		t.Fatalf("extractSessionMeta failed: %v", err)
+	}
+	if meta.Title != "Describe this image" {
+		t.Errorf("Expected title 'Describe this image', got %q", meta.Title)
+	}
+	if meta.UpdatedAt != "2026-12-01T10:02:00Z" {
+		t.Errorf("Expected UpdatedAt '2026-12-01T10:02:00Z', got %q", meta.UpdatedAt)
+	}
+}

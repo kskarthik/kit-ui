@@ -2,8 +2,10 @@ package kitui
 
 import (
 	"bufio"
+	"bytes"
 	"encoding/json"
 	"fmt"
+	"io"
 	"io/fs"
 	"os"
 	"path/filepath"
@@ -93,8 +95,7 @@ func extractSessionMeta(path string) (*SessionMeta, error) {
 	}
 	defer f.Close()
 
-	scanner := bufio.NewScanner(f)
-	scanner.Buffer(make([]byte, 64*1024), 2*1024*1024)
+	reader := bufio.NewReaderSize(f, 64*1024)
 
 	var header struct {
 		Type      string `json:"type"`
@@ -103,11 +104,13 @@ func extractSessionMeta(path string) (*SessionMeta, error) {
 		Cwd       string `json:"cwd"`
 	}
 
-	if !scanner.Scan() {
+	headerLine, err := reader.ReadBytes('\n')
+	headerLine = bytes.TrimSpace(headerLine)
+	if len(headerLine) == 0 && err != nil {
 		return nil, fmt.Errorf("empty session file")
 	}
 
-	if err := json.Unmarshal(scanner.Bytes(), &header); err != nil || header.ID == "" {
+	if err := json.Unmarshal(headerLine, &header); err != nil || header.ID == "" {
 		return nil, fmt.Errorf("invalid header")
 	}
 
@@ -121,36 +124,45 @@ func extractSessionMeta(path string) (*SessionMeta, error) {
 	var lastTime string = header.Timestamp
 	foundTitle := false
 
-	for scanner.Scan() {
-		line := scanner.Bytes()
-		var entry struct {
-			Type      string `json:"type"`
-			Role      string `json:"role"`
-			Timestamp string `json:"timestamp"`
-			Parts     []struct {
-				Type string `json:"type"`
-				Data struct {
-					Text string `json:"text"`
-				} `json:"data"`
-			} `json:"parts"`
-		}
-		if err := json.Unmarshal(line, &entry); err == nil {
-			if entry.Timestamp != "" {
-				lastTime = entry.Timestamp
+	for {
+		line, err := reader.ReadBytes('\n')
+		line = bytes.TrimSpace(line)
+		if len(line) > 0 {
+			var entry struct {
+				Type      string `json:"type"`
+				Role      string `json:"role"`
+				Timestamp string `json:"timestamp"`
+				Parts     []struct {
+					Type string `json:"type"`
+					Data struct {
+						Text string `json:"text"`
+					} `json:"data"`
+				} `json:"parts"`
 			}
-			if !foundTitle && entry.Role == "user" && len(entry.Parts) > 0 {
-				for _, part := range entry.Parts {
-					if part.Type == "text" && strings.TrimSpace(part.Data.Text) != "" {
-						title := strings.TrimSpace(part.Data.Text)
-						if len(title) > 80 {
-							title = title[:77] + "..."
+			if jsonErr := json.Unmarshal(line, &entry); jsonErr == nil {
+				if entry.Timestamp != "" {
+					lastTime = entry.Timestamp
+				}
+				if !foundTitle && entry.Role == "user" && len(entry.Parts) > 0 {
+					for _, part := range entry.Parts {
+						if part.Type == "text" && strings.TrimSpace(part.Data.Text) != "" {
+							title := strings.TrimSpace(part.Data.Text)
+							if len(title) > 80 {
+								title = title[:77] + "..."
+							}
+							meta.Title = title
+							foundTitle = true
+							break
 						}
-						meta.Title = title
-						foundTitle = true
-						break
 					}
 				}
 			}
+		}
+		if err != nil {
+			if err == io.EOF {
+				break
+			}
+			break
 		}
 	}
 

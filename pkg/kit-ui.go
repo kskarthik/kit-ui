@@ -46,94 +46,7 @@ func (a *AcpManager) Start() error {
 		return nil
 	}
 
-	log.Printf("[ACP] Spawning %s acp...", a.kitBin)
-	cmd := exec.Command(a.kitBin, "acp")
-	cwd, _ := os.Getwd()
-	cmd.Dir = cwd
-
-	stdin, err := cmd.StdinPipe()
-	if err != nil {
-		return fmt.Errorf("stdin pipe: %w", err)
-	}
-
-	stdout, err := cmd.StdoutPipe()
-	if err != nil {
-		stdin.Close()
-		return fmt.Errorf("stdout pipe: %w", err)
-	}
-
-	stderr, err := cmd.StderrPipe()
-	if err != nil {
-		stdin.Close()
-		stdout.Close()
-		return fmt.Errorf("stderr pipe: %w", err)
-	}
-
-	if err := cmd.Start(); err != nil {
-		stdin.Close()
-		stdout.Close()
-		stderr.Close()
-		return fmt.Errorf("cmd start: %w", err)
-	}
-
-	a.cmd = cmd
-	a.stdin = stdin
-
-	// Read stdout line by line and broadcast
-	go func() {
-		scanner := bufio.NewScanner(stdout)
-		for scanner.Scan() {
-			line := strings.TrimSpace(scanner.Text())
-			if line == "" {
-				continue
-			}
-			a.Broadcast(line)
-		}
-		if err := scanner.Err(); err != nil {
-			log.Printf("[ACP stdout error] %v", err)
-		}
-	}()
-
-	// Read stderr line by line
-	go func() {
-		scanner := bufio.NewScanner(stderr)
-		for scanner.Scan() {
-			line := strings.TrimSpace(scanner.Text())
-			if line != "" {
-				log.Printf("[ACP stderr] %s", line)
-				logMsg, _ := json.Marshal(map[string]any{
-					"jsonrpc": "2.0",
-					"method":  "system/log",
-					"params": map[string]any{
-						"message": line,
-						"level":   "warn",
-					},
-				})
-				a.Broadcast(string(logMsg))
-			}
-		}
-	}()
-
-	// Wait for exit
-	go func() {
-		err := cmd.Wait()
-		log.Printf("[ACP] Process exited: %v", err)
-		a.mu.Lock()
-		a.cmd = nil
-		a.stdin = nil
-		a.mu.Unlock()
-
-		exitMsg, _ := json.Marshal(map[string]any{
-			"jsonrpc": "2.0",
-			"method":  "system/exit",
-			"params": map[string]any{
-				"error": fmt.Sprintf("%v", err),
-			},
-		})
-		a.Broadcast(string(exitMsg))
-	}()
-
-	return nil
+	return a.startLocked()
 }
 
 // Send writes raw JSON-RPC to kit acp stdin.
@@ -160,59 +73,92 @@ func (a *AcpManager) startLocked() error {
 
 	stdin, err := cmd.StdinPipe()
 	if err != nil {
-		return err
+		return fmt.Errorf("stdin pipe: %w", err)
 	}
 	stdout, err := cmd.StdoutPipe()
 	if err != nil {
 		stdin.Close()
-		return err
+		return fmt.Errorf("stdout pipe: %w", err)
 	}
 	stderr, err := cmd.StderrPipe()
 	if err != nil {
 		stdin.Close()
 		stdout.Close()
-		return err
+		return fmt.Errorf("stderr pipe: %w", err)
 	}
 
 	if err := cmd.Start(); err != nil {
 		stdin.Close()
 		stdout.Close()
 		stderr.Close()
-		return err
+		return fmt.Errorf("cmd start: %w", err)
 	}
 
 	a.cmd = cmd
 	a.stdin = stdin
 
-	go func() {
-		scanner := bufio.NewScanner(stdout)
-		for scanner.Scan() {
-			line := strings.TrimSpace(scanner.Text())
-			if line != "" {
-				a.Broadcast(line)
-			}
-		}
-	}()
+	// Read stdout line by line using bufio.Reader so arbitrarily large JSON-RPC
+	// payloads (e.g., base64 images in session/load replay) never hit bufio.Scanner's 64KB limit.
+	go readLines(stdout, func(line string) {
+		a.Broadcast(line)
+	}, func(err error) {
+		log.Printf("[ACP stdout error] %v", err)
+	})
 
-	go func() {
-		scanner := bufio.NewScanner(stderr)
-		for scanner.Scan() {
-			line := strings.TrimSpace(scanner.Text())
-			if line != "" {
-				log.Printf("[ACP stderr] %s", line)
-			}
-		}
-	}()
+	// Read stderr line by line
+	go readLines(stderr, func(line string) {
+		log.Printf("[ACP stderr] %s", line)
+		logMsg, _ := json.Marshal(map[string]any{
+			"jsonrpc": "2.0",
+			"method":  "system/log",
+			"params": map[string]any{
+				"message": line,
+				"level":   "warn",
+			},
+		})
+		a.Broadcast(string(logMsg))
+	}, nil)
 
+	// Wait for exit
 	go func() {
-		_ = cmd.Wait()
+		err := cmd.Wait()
+		log.Printf("[ACP] Process exited: %v", err)
 		a.mu.Lock()
-		a.cmd = nil
-		a.stdin = nil
+		if a.cmd == cmd {
+			a.cmd = nil
+			a.stdin = nil
+		}
 		a.mu.Unlock()
+
+		exitMsg, _ := json.Marshal(map[string]any{
+			"jsonrpc": "2.0",
+			"method":  "system/exit",
+			"params": map[string]any{
+				"error": fmt.Sprintf("%v", err),
+			},
+		})
+		a.Broadcast(string(exitMsg))
 	}()
 
 	return nil
+}
+
+// readLines reads newline-delimited lines of any length from r and invokes onLine for non-empty lines.
+func readLines(r io.Reader, onLine func(string), onErr func(error)) {
+	reader := bufio.NewReaderSize(r, 64*1024)
+	for {
+		line, err := reader.ReadString('\n')
+		trimmed := strings.TrimSpace(line)
+		if trimmed != "" {
+			onLine(trimmed)
+		}
+		if err != nil {
+			if err != io.EOF && onErr != nil {
+				onErr(err)
+			}
+			return
+		}
+	}
 }
 
 // Broadcast sends a message to all active SSE clients.

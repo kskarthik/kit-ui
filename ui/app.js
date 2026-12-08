@@ -175,25 +175,59 @@
 
   // --- JSON-RPC Communication via HTTP POST ---
   function send(obj) {
-    fetch('/rpc', {
+    return fetch('/rpc', {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify(obj)
+    }).then((res) => {
+      if (!res.ok) {
+        throw new Error(`HTTP ${res.status}`);
+      }
+      return res;
     }).catch((err) => {
       console.warn('[RPC Error]', err);
+      throw err;
     });
   }
 
-  function sendRequest(method, params) {
+  function sendRequest(method, params, timeoutMs = 0) {
     return new Promise((resolve, reject) => {
       nextId++;
       const id = nextId;
-      pendingRequests.set(id, { resolve, reject });
+      let timer = null;
+
+      const cleanup = () => {
+        if (timer !== null) {
+          clearTimeout(timer);
+          timer = null;
+        }
+      };
+
+      pendingRequests.set(id, {
+        resolve: (val) => { cleanup(); resolve(val); },
+        reject: (err) => { cleanup(); reject(err); }
+      });
+
+      if (timeoutMs > 0) {
+        timer = setTimeout(() => {
+          if (pendingRequests.has(id)) {
+            pendingRequests.delete(id);
+            reject(new Error(`Request ${method} timed out`));
+          }
+        }, timeoutMs);
+      }
+
       send({
         jsonrpc: '2.0',
         id: id,
         method: method,
         params: params
+      }).catch((err) => {
+        if (pendingRequests.has(id)) {
+          pendingRequests.delete(id);
+          cleanup();
+          reject(err);
+        }
       });
     });
   }
@@ -203,7 +237,7 @@
       jsonrpc: '2.0',
       method: method,
       params: params
-    });
+    }).catch(() => {});
   }
 
   // --- ACP Protocol Message Handling ---
@@ -239,6 +273,21 @@
     // 4. System notices
     if (msg.method === 'system/log') {
       console.log(`[ACP System Log]`, msg.params?.message);
+      return;
+    }
+
+    if (msg.method === 'system/exit') {
+      const reason = msg.params?.error || 'Agent process exited';
+      console.warn('[ACP System Exit]', reason);
+      for (const [id, pending] of pendingRequests.entries()) {
+        pendingRequests.delete(id);
+        pending.reject(new Error(`Agent process exited: ${reason}`));
+      }
+      if (isGenerating) {
+        finishTurn();
+        renderErrorMessage(`Agent process exited: ${reason}`);
+      }
+      updateStatus('disconnected', 'Agent exited');
     }
   }
 
@@ -246,7 +295,7 @@
   async function startNewSession(refreshBefore = false) {
     if (sessionId) {
       const prevId = sessionId;
-      await sendRequest('session/close', { sessionId: prevId }).catch(() => {});
+      await sendRequest('session/close', { sessionId: prevId }, 2000).catch(() => {});
     }
     if (refreshBefore) {
       await fetchSessions();
@@ -297,7 +346,7 @@
 
     if (sessionId && sessionId !== sid) {
       const prevId = sessionId;
-      await sendRequest('session/close', { sessionId: prevId }).catch(() => {});
+      await sendRequest('session/close', { sessionId: prevId }, 2000).catch(() => {});
     }
 
     closeMobileSidebar();
@@ -333,7 +382,7 @@
 
   async function fetchSessions() {
     try {
-      const res = await sendRequest('session/list', { cwd: serverCwd || '.' });
+      const res = await sendRequest('session/list', { cwd: serverCwd || '.' }, 10000);
       sessions = (res && res.sessions) ? res.sessions : [];
       renderSessionItems();
     } catch (err) {
@@ -598,8 +647,25 @@
     // User message chunk (from session/load replay)
     if (kind === 'user_message_chunk') {
       finishTurn();
-      const text = (update.content && update.content.text) || '';
-      renderUserMessage(text);
+      const content = update.content || {};
+      if (content.type === 'image' && content.data) {
+        const mimeType = content.mimeType || 'image/png';
+        renderUserMessage('', [{
+          isImage: true,
+          name: 'Image',
+          mimeType,
+          dataUrl: `data:${mimeType};base64,${content.data}`
+        }]);
+      } else if (content.type === 'resource' && content.resource) {
+        const uri = content.resource.uri || 'attachment';
+        const name = uri.replace(/^file:\/\//, '').split('/').pop() || 'attachment';
+        renderUserMessage('', [{ isImage: false, name }]);
+      } else {
+        const text = content.text || '';
+        if (text) {
+          renderUserMessage(text);
+        }
+      }
       scrollToBottom();
       return;
     }
