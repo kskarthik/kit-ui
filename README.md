@@ -31,6 +31,12 @@ A lightweight, Single Page Application (SPA) designed to communicate with `kit a
 - Go 1.20+
 - `kit` CLI installed and available in `$PATH` (or specified via `KIT_BIN` or `-kit`).
 
+### Installation
+```bash
+go install github.com/kskarthik/kit-ui@latest
+kit-ui
+```
+
 ### Running the Server
 
 #### Development Mode

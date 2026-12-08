@@ -5,7 +5,7 @@ import (
 	"log"
 	"os"
 
-	kitui "kit-ui/pkg"
+	kitui "github.com/kskarthik/kit-ui/pkg"
 )
 
 //go:embed ui/*
