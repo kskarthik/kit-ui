@@ -338,3 +338,68 @@ func TestExtractSessionMetaLargeImageLine(t *testing.T) {
 		t.Errorf("Expected UpdatedAt '2026-12-01T10:02:00Z', got %q", meta.UpdatedAt)
 	}
 }
+
+func TestParseCLIKitBinResolution(t *testing.T) {
+	tmpHome := t.TempDir()
+	t.Setenv("HOME", tmpHome)
+	t.Setenv("KIT_CWD", filepath.Join(tmpHome, "cwd"))
+
+	binDir := t.TempDir()
+	pathKit := filepath.Join(binDir, "kit")
+	if err := os.WriteFile(pathKit, []byte("#!/bin/sh\n"), 0755); err != nil {
+		t.Fatalf("WriteFile failed: %v", err)
+	}
+
+	t.Run("discovers kit from PATH", func(t *testing.T) {
+		t.Setenv("KIT_BIN", "")
+		t.Setenv("PATH", binDir)
+
+		cfg := ParseCLI(nil)
+		if cfg.KitBin != pathKit {
+			t.Errorf("Expected KitBin %q from PATH, got %q", pathKit, cfg.KitBin)
+		}
+	})
+
+	t.Run("KIT_BIN overrides PATH", func(t *testing.T) {
+		envKit := "/custom/env/kit"
+		t.Setenv("KIT_BIN", envKit)
+		t.Setenv("PATH", binDir)
+
+		cfg := ParseCLI(nil)
+		if cfg.KitBin != envKit {
+			t.Errorf("Expected KitBin %q from KIT_BIN, got %q", envKit, cfg.KitBin)
+		}
+	})
+
+	t.Run("CLI flag overrides KIT_BIN and PATH", func(t *testing.T) {
+		flagKit := "/custom/flag/kit"
+		t.Setenv("KIT_BIN", "/custom/env/kit")
+		t.Setenv("PATH", binDir)
+
+		cfg := ParseCLI([]string{"-k", flagKit})
+		if cfg.KitBin != flagKit {
+			t.Errorf("Expected KitBin %q from -k flag, got %q", flagKit, cfg.KitBin)
+		}
+	})
+
+	t.Run("expands tilde in KIT_BIN", func(t *testing.T) {
+		t.Setenv("KIT_BIN", "~/bin/kit")
+		t.Setenv("PATH", "")
+
+		cfg := ParseCLI(nil)
+		want := filepath.Join(tmpHome, "bin", "kit")
+		if cfg.KitBin != want {
+			t.Errorf("Expected expanded KitBin %q, got %q", want, cfg.KitBin)
+		}
+	})
+
+	t.Run("falls back to kit when not in PATH", func(t *testing.T) {
+		t.Setenv("KIT_BIN", "")
+		t.Setenv("PATH", t.TempDir())
+
+		cfg := ParseCLI(nil)
+		if cfg.KitBin != "kit" {
+			t.Errorf("Expected fallback KitBin %q, got %q", "kit", cfg.KitBin)
+		}
+	})
+}

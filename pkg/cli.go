@@ -4,6 +4,7 @@ import (
 	"flag"
 	"fmt"
 	"os"
+	"os/exec"
 	"path/filepath"
 	"strings"
 )
@@ -30,11 +31,6 @@ func ParseCLI(args []string) *Config {
 		defaultHost = h
 	}
 
-	defaultKit := "/usr/bin/kit"
-	if k := os.Getenv("KIT_BIN"); k != "" {
-		defaultKit = k
-	}
-
 	home, _ := os.UserHomeDir()
 	defaultCwd := filepath.Join(home, ".kit-ui")
 	if c := os.Getenv("KIT_CWD"); c != "" {
@@ -56,8 +52,8 @@ func ParseCLI(args []string) *Config {
 	fs.StringVar(&addr, "a", "", "Combined listen address (shorthand)")
 
 	var kitBin string
-	fs.StringVar(&kitBin, "kit", defaultKit, "Path to kit binary (env: KIT_BIN)")
-	fs.StringVar(&kitBin, "k", defaultKit, "Path to kit binary (shorthand)")
+	fs.StringVar(&kitBin, "kit", "", "Path to kit binary (default: auto-discovered from $PATH, env: KIT_BIN)")
+	fs.StringVar(&kitBin, "k", "", "Path to kit binary (shorthand)")
 
 	var cwd string
 	fs.StringVar(&cwd, "cwd", defaultCwd, "Default working directory (env: KIT_CWD)")
@@ -71,18 +67,16 @@ func ParseCLI(args []string) *Config {
 		fmt.Fprintf(os.Stderr, "  -p, --port string   HTTP server port (default \"3000\", env: PORT)\n")
 		fmt.Fprintf(os.Stderr, "  -H, --host string   HTTP server host/bind address (default \"0.0.0.0\", env: BIND_HOST)\n")
 		fmt.Fprintf(os.Stderr, "  -a, --addr string   Combined listen address, e.g. '127.0.0.1:8080' or ':3000' (overrides host and port)\n")
-		fmt.Fprintf(os.Stderr, "  -k, --kit string    Path to kit binary (default \"/home/sai/go/bin/kit\", env: KIT_BIN)\n")
+		fmt.Fprintf(os.Stderr, "  -k, --kit string    Path to kit binary (default: auto-discovered from $PATH, env: KIT_BIN)\n")
 		fmt.Fprintf(os.Stderr, "  -c, --cwd string    Default working directory (default \"~/.kit-ui\", env: KIT_CWD)\n")
 		fmt.Fprintf(os.Stderr, "  -h, --help          Show this help message\n")
 	}
 
 	_ = fs.Parse(args)
 
-	if strings.HasPrefix(cwd, "~/") && home != "" {
-		cwd = filepath.Join(home, cwd[2:])
-	} else if cwd == "~" && home != "" {
-		cwd = home
-	}
+	kitBin = resolveKitBin(kitBin, home)
+
+	cwd = expandHome(cwd, home)
 	if abs, err := filepath.Abs(cwd); err == nil {
 		cwd = abs
 	}
@@ -112,4 +106,33 @@ func (c *Config) DisplayAddr() string {
 		return "localhost" + addr
 	}
 	return addr
+}
+
+// resolveKitBin resolves the kit binary path with precedence:
+// CLI flag (-k/--kit) > KIT_BIN env var > $PATH auto-discovery > "kit".
+func resolveKitBin(flagVal, home string) string {
+	kitBin := strings.TrimSpace(flagVal)
+	if kitBin == "" {
+		kitBin = strings.TrimSpace(os.Getenv("KIT_BIN"))
+	}
+	if kitBin != "" {
+		return expandHome(kitBin, home)
+	}
+	if discovered, err := exec.LookPath("kit"); err == nil {
+		return discovered
+	}
+	return "kit"
+}
+
+func expandHome(p, home string) string {
+	if home == "" {
+		return p
+	}
+	if strings.HasPrefix(p, "~/") {
+		return filepath.Join(home, p[2:])
+	}
+	if p == "~" {
+		return home
+	}
+	return p
 }
