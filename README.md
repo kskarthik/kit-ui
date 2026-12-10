@@ -60,7 +60,7 @@ Then open your browser at **[http://localhost:3000](http://localhost:3000)**.
 | `-p`, `--port` | `-port` | `3000` | `PORT` | HTTP server port |
 | `-H`, `--host` | `-host` | `0.0.0.0` | `BIND_HOST` | HTTP server host/bind address |
 | `-a`, `--addr` | `-addr` | `""` | — | Combined listen address (e.g. `127.0.0.1:8080`, `:3000`), overrides host/port |
-| `-k`, `--kit`  | `-kit`  | `/home/sai/go/bin/kit` | `KIT_BIN` | Path to `kit` binary |
+| `-k`, `--kit`  | `-kit`  | `/usr/bin/kit` | `KIT_BIN` | Path to `kit` binary |
 | `-h`, `--help` | `-help` | — | — | Show help message |
 
 #### CLI Examples
